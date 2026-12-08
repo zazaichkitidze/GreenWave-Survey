@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="ka">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GreenWave AI — მუსიკის მოსმენის გამოკითხვა</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Georgian:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #08090a;
+    --card: rgba(20, 21, 22, 0.74);
+    --card-solid: #151617;
+    --border: rgba(255, 255, 255, 0.10);
+    --text: #f3f6f4;
+    --muted: #98a39e;
+    --accent: #2fd9a0;
+    --accent-2: #20c28c;
+    --accent-ink: #04251a;
+    --accent-soft: rgba(47, 217, 160, 0.12);
+    --danger: #ff7a7a;
+    --font: "Noto Sans Georgian", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; min-height: 100vh;
+    font-family: var(--font); color: var(--text); background: var(--bg);
+    line-height: 1.55;
+  }
+  #bg { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+  .glow {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background: radial-gradient(700px 420px at 12% 20%, rgba(47,217,160,.07), transparent 70%),
+                radial-gradient(600px 400px at 85% 85%, rgba(47,217,160,.05), transparent 70%);
+  }
+  .layer { position: relative; z-index: 1; }
+
+  /* ===== Header ===== */
+  .topbar {
+    position: sticky; top: 0; z-index: 20;
+    background: rgba(8, 9, 10, 0.72); backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar-inner {
+    max-width: 1040px; margin: 0 auto; padding: 12px 24px;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 19px; text-decoration: none; color: var(--text); }
+  .logo svg { width: 34px; height: 34px; display: block; }
+  .logo .ai {
+    font-size: 11px; font-weight: 800; color: var(--accent-ink);
+    background: var(--accent); padding: 2px 7px; border-radius: 7px;
+  }
+  .progress-wrap { width: 190px; }
+  .progress-label { font-size: 12px; color: var(--muted); text-align: right; margin-bottom: 5px; }
+  .progress { height: 5px; border-radius: 99px; background: rgba(255,255,255,.1); overflow: hidden; }
+  .progress > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .3s ease; box-shadow: 0 0 12px rgba(47,217,160,.6); }
+
+  main { max-width: 760px; margin: 0 auto; padding: 40px 20px 70px; }
+
+  /* ===== Hero card ===== */
+  .hero {
+    background: var(--card); border: 1px solid var(--border); border-radius: 30px;
+    padding: 40px 38px 34px; margin-bottom: 22px; backdrop-filter: blur(10px);
+  }
+  .eyebrow {
+    display: inline-block; font-size: 12.5px; font-weight: 600; color: var(--accent);
+    background: var(--accent-soft); border: 1px solid rgba(47,217,160,.35);
+    padding: 6px 14px; border-radius: 99px; margin-bottom: 20px;
+  }
+  h1 { font-size: clamp(30px, 6vw, 46px); line-height: 1.18; margin: 0 0 14px; font-weight: 800; letter-spacing: -.3px; }
+  h1 em { font-style: normal; color: var(--accent); }
+  .hero p { color: var(--muted); margin: 0 0 18px; font-size: 16px; max-width: 520px; }
+  .ticks { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; color: var(--muted); }
+  .ticks span::before { content: "✓"; color: var(--accent); margin-right: 6px; font-weight: 700; }
+
+  /* ===== Question cards ===== */
+  .q {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 26px; padding: 26px 26px 24px; margin: 0 0 16px;
+    backdrop-filter: blur(10px); transition: border-color .2s, box-shadow .2s;
+  }
+  .q.error { border-color: var(--danger); box-shadow: 0 0 0 3px rgba(255,122,122,.14); }
+  .q fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+  .q legend { padding: 0; font-weight: 700; font-size: 18px; margin-bottom: 4px; display: block; width: 100%; line-height: 1.4; }
+  .req { color: var(--accent); margin-left: 4px; }
+  .hint { color: var(--muted); font-size: 14px; margin: 2px 0 6px; }
+  .hint a { color: var(--accent); word-break: break-all; }
+  .err-msg { display: none; color: var(--danger); font-size: 13px; margin-top: 12px; }
+  .q.error .err-msg { display: block; }
+
+  .opts { display: grid; gap: 10px; margin-top: 14px; }
+  .opt { position: relative; }
+  .opt input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; cursor: pointer; margin: 0; z-index: 1; }
+  .opt .box {
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 16px; border-radius: 16px;
+    border: 1px solid var(--border); background: #1a1b1c;
+    font-size: 15px; transition: all .15s;
+  }
+  .opt:hover .box { border-color: rgba(47,217,160,.5); background: #1d2220; }
+  .opt .mark {
+    flex: none; width: 20px; height: 20px; border-radius: 50%;
+    border: 2px solid #5b6560; display: grid; place-items: center; transition: all .15s;
+  }
+  .multi .opt .mark { border-radius: 6px; }
+  .opt .mark::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-ink); transform: scale(0); transition: transform .15s; }
+  .multi .opt .mark::after { border-radius: 2px; }
+  .opt input:checked + .box { border: 1.5px solid var(--accent); background: linear-gradient(135deg, rgba(47,217,160,.18), rgba(47,217,160,.06)); box-shadow: 0 0 0 1px rgba(47,217,160,.15), 0 8px 24px rgba(47,217,160,.08); }
+  .opt input:checked + .box .mark { background: var(--accent); border-color: var(--accent); }
+  .opt input:checked + .box .mark::after { transform: scale(1); }
+  .opt input:focus-visible + .box { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .other-input {
+    display: none; margin-top: 10px; width: 100%;
+    padding: 13px 15px; border-radius: 14px; font: inherit; color: var(--text);
+    background: #121314; border: 1px solid var(--border);
+  }
+  .other-input:focus { outline: none; border-color: var(--accent); }
+  .other-input.show { display: block; }
+
+  .scale { display: flex; gap: 10px; margin-top: 16px; }
+  .scale .opt { flex: 1; }
+  .scale .box { justify-content: center; padding: 16px 0; font-weight: 800; font-size: 19px; }
+  .scale .mark { display: none; }
+  .scale-labels { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+  .scale-labels span:last-child { text-align: right; }
+
+  /* ===== Submit ===== */
+  .actions { margin-top: 26px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+  .btn {
+    font: inherit; font-weight: 700; font-size: 16px; cursor: pointer;
+    padding: 15px 34px; border: 0; border-radius: 14px;
+    background: linear-gradient(180deg, var(--accent), var(--accent-2)); color: var(--accent-ink);
+    box-shadow: 0 0 0 1px rgba(47,217,160,.4), 0 10px 32px rgba(47,217,160,.28);
+    transition: transform .15s, box-shadow .15s, opacity .15s;
+  }
+  .btn:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px rgba(47,217,160,.6), 0 14px 38px rgba(47,217,160,.38); }
+  .btn:disabled { opacity: .6; cursor: wait; transform: none; }
+  .form-error { color: var(--danger); font-size: 14px; display: none; }
+  .form-error.show { display: block; }
+  .hp { position: absolute; left: -9999px; height: 0; width: 0; opacity: 0; }
+
+  /* ===== Thanks ===== */
+  .thanks { display: none; text-align: center; padding: 60px 26px; }
+  .thanks.show { display: block; }
+  .thanks .check {
+    width: 76px; height: 76px; margin: 0 auto 22px; border-radius: 50%;
+    display: grid; place-items: center; font-size: 38px; color: var(--accent-ink);
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 0 40px rgba(47,217,160,.4);
+  }
+  .thanks h2 { font-size: 28px; margin: 0 0 10px; }
+  .thanks p { color: var(--muted); margin: 0 0 24px; }
+  .btn-link { display: inline-block; text-decoration: none; }
+
+  /* ===== Footer ===== */
+  footer { border-top: 1px solid var(--border); background: rgba(8,9,10,.6); backdrop-filter: blur(8px); }
+  .foot-inner { max-width: 1040px; margin: 0 auto; padding: 34px 24px 30px; }
+  .foot-inner .logo { font-size: 17px; margin-bottom: 12px; }
+  .foot-inner p { color: #7fe9c3; font-size: 14px; max-width: 520px; margin: 0 0 22px; }
+  .foot-inner .copy { color: #7fe9c3; font-size: 13px; padding-top: 18px; border-top: 1px solid var(--border); margin: 0; }
+
+  @media (max-width: 560px) {
+    main { padding-top: 24px; }
+    .hero { padding: 28px 22px 24px; border-radius: 24px; }
+    .q { padding: 20px 16px; border-radius: 22px; }
+    .scale { gap: 6px; }
+    .progress-wrap { width: 120px; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="bg" aria-hidden="true"></canvas>
+<div class="glow"></div>
+
+<div class="layer">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="logo" href="#">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c5ec3c"/><stop offset="1" stop-color="#5fd04a"/></linearGradient></defs>
+          <rect width="32" height="32" rx="9" fill="url(#lg)"/>
+          <path d="M12 8v12.2a3.2 3.2 0 1 0 2 3V12.4l8-1.8v7.6a3.2 3.2 0 1 0 2 3V7z" fill="#0b1a10"/>
+        </svg>
+        GreenWave <span class="ai">AI</span>
+      </a>
+      <div class="progress-wrap">
+        <div class="progress-label" id="progressLabel">0 / 0</div>
+        <div class="progress"><i id="progressBar"></i></div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="formView">
+      <div class="hero">
+        <span class="eyebrow">სტუდენტური პროექტი • გამოკითხვა</span>
+        <h1>მუსიკის მოსმენის <em>გამოკითხვა</em></h1>
+        <p>მოკლე გამოკითხვა (დაახლოებით 3 წუთი) GreenWave AI-ს სტუდენტური პროექტისთვის. თქვენი პასუხები დაგვეხმარება უკეთესი სერვისის შექმნაში.</p>
+        <div class="ticks"><span>3 წუთი</span><span>ანონიმური</span><span>უფასო</span></div>
+      </div>
+
+      <form id="surveyForm" novalidate>
+        <div id="questions"></div>
+        <input type="text" name="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <div class="actions">
+          <div class="form-error" id="formError"></div>
+          <button type="submit" class="btn" id="submitBtn">გაგზავნა</button>
+          <div class="hint" style="margin:0"><span class="req" style="margin:0">*</span> სავალდებულო კითხვა</div>
+        </div>
+      </form>
+    </section>
+
+    <section class="q thanks" id="thanksView">
+      <div class="check">✓</div>
+      <h2>გმადლობთ მონაწილეობისთვის!</h2>
+      <p>თქვენი პასუხები წარმატებით შეინახა.</p>
+      <a class="btn btn-link" href="https://zazaichkitidze.github.io/music-discovery-ai/">GreenWave AI-ს ნახვა</a>
+    </section>
+  </main>
+
+  <footer>
+    <div class="foot-inner">
+      <div class="logo">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="9" fill="url(#lg)"/>
+          <path d="M12 8v12.2a3.2 3.2 0 1 0 2 3V12.4l8-1.8v7.6a3.2 3.2 0 1 0 2 3V7z" fill="#0b1a10"/>
+        </svg>
+        GreenWave <span class="ai">AI</span>
+      </div>
+      <p>მუსიკის აღმოჩენა განწყობით. გამოკითხვა სტუდენტური პროექტისთვის.</p>
+      <p class="copy">© 2026 GreenWave AI. ყველა უფლება დაცულია.</p>
+    </div>
+  </footer>
+</div>
+
+<script>
+  // ===== კონფიგურაცია =====
+  const ENDPOINT = "https://script.google.com/macros/s/AKfycbyrhoa0FiDDDXdL2fdbT83MTmMWFnQqXyxUv1_T-1eqGU5IqmcJMNFxyFPrQF0WsftDrw/exec";
+  const SITE_URL = "https://zazaichkitidze.github.io/music-discovery-ai/";
+
+  // ===== კითხვები =====
+  const QUESTIONS = [
+    { key: "age", title: "თქვენი ასაკი", type: "single", required: true,
+      options: ["18 წლამდე", "18–24", "25–34", "35+"] },
+    { key: "frequency", title: "რამდენად ხშირად უსმენთ მუსიკას?", type: "single", required: true,
+      options: ["ყოველდღე", "კვირაში რამდენჯერმე", "იშვიათად"] },
+    { key: "situation", title: "რა სიტუაციაში უსმენთ მუსიკას ყველაზე ხშირად?", type: "single", required: true, other: true,
+      options: ["სწავლა ან მუშაობა", "ვარჯიში", "გზაში", "დასვენება", "წვეულება ან გართობა"] },
+    { key: "discovery", title: "როგორ პოულობთ ახალ მუსიკას?", type: "single", required: true, other: true,
+      options: ["Spotify ან YouTube რეკომენდაციებით", "მეგობრებისგან", "სოციალური ქსელებიდან", "რადიოთი", "შემთხვევით"] },
+    { key: "difficulty", title: "რამდენად გიჭირთ მომენტის განწყობისთვის შესაფერისი მუსიკის პოვნა?", type: "scale", required: true,
+      low: "სულ არ მიჭირს", high: "ძალიან მიჭირს" },
+    { key: "time_spent", title: "რამდენ დროს ანდომებთ შესაფერისი მუსიკის არჩევას?", type: "single", required: true,
+      options: ["1 წუთზე ნაკლებს", "1–5 წუთს", "5–15 წუთს", "15 წუთზე მეტს"] },
+    { key: "dislikes", title: "რა არ მოგწონთ არსებულ მუსიკალურ სერვისებში?", type: "multi", required: false, other: true,
+      hint: "შეგიძლიათ რამდენიმე ვარიანტის არჩევა",
+      options: ["რეკომენდაციები ერთნაირია", "არ ითვალისწინებს ჩემს განწყობას", "ძალიან ბევრი არჩევანი მაქვს და ვიბნევი", "განწყობის ქართულად აღწერა არ შემიძლია"] },
+    { key: "interest", title: "წარმოიდგინეთ სერვისი, სადაც საკუთარი სიტყვებით აღწერთ განწყობას და იღებთ შესაფერის სიმღერას. რამდენად მოგეწონებოდათ ასეთი სერვისი?", type: "scale", required: true,
+      low: "საერთოდ არ მომეწონებოდა", high: "ძალიან მომეწონებოდა" },
+    { key: "useful_feature", title: "რომელი შესაძლებლობა იქნებოდა თქვენთვის ყველაზე სასარგებლო?", type: "single", required: true,
+      options: ["განწყობით ძებნა", "ახსნა, რატომ შეირჩა ეს სიმღერა", "სიმღერების შენახვა პროფილზე", "ჩემი შეფასებებით პერსონალური რეკომენდაციები", "განწყობის ქართულად ჩაწერა"] },
+    { key: "would_use", title: "გამოიყენებდით თუ არა ასეთ სერვისს?", type: "single", required: true,
+      options: ["დიახ, რეგულარულად", "ზოგჯერ", "არა"] },
+    { key: "ease", title: "სცადეთ საიტი. რამდენად მარტივი იყო გამოყენება?", type: "scale", required: false,
+      hintHtml: 'სცადეთ საიტი: <a href="' + SITE_URL + '" target="_blank" rel="noopener">' + SITE_URL + '</a>',
+      low: "ძალიან რთული", high: "ძალიან მარტივი" }
+  ];
+
+  const $ = (s, r = document) => r.querySelector(s);
+  const qWrap = $("#questions");
+
+  // ===== რენდერი =====
+  QUESTIONS.forEach((q, i) => {
+    const card = document.createElement("div");
+    card.className = "q" + (q.type === "multi" ? " multi" : "");
+    card.dataset.key = q.key;
+
+    const fs = document.createElement("fieldset");
+    const lg = document.createElement("legend");
+    lg.textContent = (i + 1) + ". " + q.title;
+    if (q.required) { const s = document.createElement("span"); s.className = "req"; s.textContent = "*"; lg.appendChild(s); }
+    fs.appendChild(lg);
+
+    if (q.hintHtml) { const h = document.createElement("div"); h.className = "hint"; h.innerHTML = q.hintHtml; fs.appendChild(h); }
+    else if (q.hint) { const h = document.createElement("div"); h.className = "hint"; h.textContent = q.hint; fs.appendChild(h); }
+
+    const inputType = q.type === "multi" ? "checkbox" : "radio";
+
+    if (q.type === "scale") {
+      const row = document.createElement("div"); row.className = "scale";
+      for (let n = 1; n <= 5; n++) row.appendChild(makeOpt(q.key, inputType, String(n), String(n)));
+      fs.appendChild(row);
+      const lbl = document.createElement("div"); lbl.className = "scale-labels";
+      lbl.innerHTML = "<span></span><span></span>";
+      lbl.children[0].textContent = "1 — " + q.low;
+      lbl.children[1].textContent = "5 — " + q.high;
+      fs.appendChild(lbl);
+    } else {
+      const list = document.createElement("div"); list.className = "opts";
+      q.options.forEach(o => list.appendChild(makeOpt(q.key, inputType, o, o)));
+      if (q.other) list.appendChild(makeOpt(q.key, inputType, "__other__", "სხვა"));
+      fs.appendChild(list);
+      if (q.other) {
+        const t = document.createElement("input");
+        t.type = "text"; t.className = "other-input"; t.placeholder = "ჩაწერეთ თქვენი პასუხი"; t.maxLength = 200;
+        fs.appendChild(t);
+      }
+    }
+
+    const err = document.createElement("div"); err.className = "err-msg"; err.textContent = "ეს კითხვა სავალდებულოა";
+    fs.appendChild(err);
+    card.appendChild(fs);
+    qWrap.appendChild(card);
+  });
+
+  function makeOpt(name, type, value, label) {
+    const w = document.createElement("label"); w.className = "opt";
+    const inp = document.createElement("input"); inp.type = type; inp.name = name; inp.value = value;
+    const box = document.createElement("span"); box.className = "box";
+    const mark = document.createElement("span"); mark.className = "mark";
+    const txt = document.createElement("span"); txt.textContent = label;
+    box.appendChild(mark); box.appendChild(txt);
+    w.appendChild(inp); w.appendChild(box);
+    return w;
+  }
+
+  // ===== ქცევა =====
+  function otherChecked(card) { return !!card.querySelector('input[value="__other__"]:checked'); }
+
+  function updateOtherBox(card) {
+    const t = $(".other-input", card);
+    if (!t) return;
+    const on = otherChecked(card);
+    t.classList.toggle("show", on);
+    if (on) t.focus({ preventScroll: true });
+  }
+
+  function isAnswered(card) {
+    const checked = card.querySelectorAll("input:checked");
+    if (!checked.length) return false;
+    if (otherChecked(card)) {
+      const t = $(".other-input", card);
+      if (!t.value.trim() && checked.length === 1) return false;
+    }
+    return true;
+  }
+
+  function updateProgress() {
+    const req = QUESTIONS.filter(q => q.required);
+    const done = req.filter(q => isAnswered($('.q[data-key="' + q.key + '"]'))).length;
+    $("#progressBar").style.width = (done / req.length * 100) + "%";
+    $("#progressLabel").textContent = done + " / " + req.length;
+  }
+
+  qWrap.addEventListener("change", e => {
+    const card = e.target.closest(".q"); if (!card) return;
+    card.classList.remove("error");
+    updateOtherBox(card);
+    updateProgress();
+  });
+  qWrap.addEventListener("input", e => {
+    const card = e.target.closest(".q"); if (!card) return;
+    card.classList.remove("error"); updateProgress();
+  });
+  updateProgress();
+
+  function collect() {
+    const data = {};
+    QUESTIONS.forEach(q => {
+      const card = $('.q[data-key="' + q.key + '"]');
+      const vals = [...card.querySelectorAll("input:checked")].map(i => {
+        if (i.value === "__other__") {
+          const t = $(".other-input", card).value.trim();
+          return "სხვა: " + (t || "—");
+        }
+        return i.value;
+      });
+      data[q.key] = vals.join(" | ");
+    });
+    return data;
+  }
+
+  const form = $("#surveyForm");
+  const btn = $("#submitBtn");
+  const formError = $("#formError");
+
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    formError.classList.remove("show");
+    if (form.website.value) return; // honeypot
+
+    let firstBad = null;
+    QUESTIONS.forEach(q => {
+      const card = $('.q[data-key="' + q.key + '"]');
+      if (q.required && !isAnswered(card)) {
+        card.classList.add("error");
+        if (!firstBad) firstBad = card;
+      }
+    });
+    if (firstBad) { firstBad.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+
+    if (!ENDPOINT || ENDPOINT.startsWith("PASTE_")) {
+      formError.textContent = "Google Sheets-თან კავშირი ჯერ არ არის დაყენებული (ENDPOINT).";
+      formError.classList.add("show");
+      return;
+    }
+
+    btn.disabled = true; btn.textContent = "იგზავნება…";
+    try {
+      await fetch(ENDPOINT, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ source: "survey", answers: collect() })
+      });
+      $("#formView").style.display = "none";
+      $("#thanksView").classList.add("show");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      formError.textContent = "გაგზავნა ვერ მოხერხდა. შეამოწმეთ ინტერნეტი და სცადეთ თავიდან.";
+      formError.classList.add("show");
+      btn.disabled = false; btn.textContent = "გაგზავნა";
+    }
+  });
+
+  /* =====================================================
+     ფონი: წერტილოვანი ყურსასმენი
+     - სქროლზე ბრუნავს
+     - მაუსთან წერტილები გვერდზე ეწევა და ჩნდება მწვანე რგოლიანი სფერო
+     ===================================================== */
+  (function () {
+    const cv = document.getElementById("bg");
+    const ctx = cv.getContext("2d");
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let W = 0, H = 0, dpr = 1, stars = [];
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = window.innerWidth; H = window.innerHeight;
+      cv.width = W * dpr; cv.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      stars = [];
+      const n = Math.round(W * H / 9000);
+      for (let i = 0; i < n; i++) stars.push([Math.random() * W, Math.random() * H, 0.08 + Math.random() * 0.3]);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    // --- წერტილების ღრუბელი ---
+    const pts = [];
+    const R = 1.0;
+
+    // თავსაბურავი (რკალი + ვერტიკალური ბოლოები)
+    (function band() {
+      const path = [];
+      const N = 150;
+      for (let i = 0; i <= N; i++) {
+        const th = Math.PI * i / N;
+        path.push([R * Math.cos(th), R * 1.05 * Math.sin(th), Math.cos(th), Math.sin(th)]);
+      }
+      for (let j = 1; j <= 9; j++) {
+        path.push([R, -j * 0.035, 1, 0]);
+        path.push([-R, -j * 0.035, -1, 0]);
+      }
+      const ZS = 9;
+      path.forEach(p => {
+        for (let k = 0; k < 2; k++) {
+          const off = k * 0.07;
+          for (let v = 0; v < ZS; v++) {
+            const z = -0.14 + 0.28 * v / (ZS - 1);
+            pts.push([p[0] + p[2] * off, p[1] + p[3] * off, z]);
+          }
+        }
+      });
+    })();
+
+    // ყურსასმენის ჭიქები
+    [-1, 1].forEach(s => {
+      const cx = s * (R + 0.05), cy = -0.32, r = 0.42, h = 0.19;
+      // გარე და შიდა ზედაპირი
+      [[s * h, r], [-s * h, r * 0.88]].forEach(cap => {
+        for (let ring = 1; ring <= 9; ring++) {
+          const rho = cap[1] * ring / 9;
+          const n = Math.max(6, Math.round(rho * 95));
+          for (let a = 0; a < n; a++) {
+            const t = 2 * Math.PI * a / n;
+            pts.push([cx + cap[0], cy + rho * Math.cos(t), rho * Math.sin(t)]);
+          }
+        }
+      });
+      // გვერდითი კედელი
+      for (let xi = 0; xi <= 8; xi++) {
+        const x = -h + 2 * h * xi / 8;
+        const n = 64;
+        for (let a = 0; a < n; a++) {
+          const t = 2 * Math.PI * a / n;
+          pts.push([cx + x, cy + r * Math.cos(t), r * Math.sin(t)]);
+        }
+      }
+    });
+
+    // --- მაუსი ---
+    const mouse = { x: -999, y: -999, a: 0, target: 0 };
+    window.addEventListener("pointermove", e => {
+      if (e.pointerType !== "mouse") return;
+      mouse.x = e.clientX; mouse.y = e.clientY; mouse.target = 1;
+    }, { passive: true });
+    document.addEventListener("pointerleave", () => { mouse.target = 0; });
+    window.addEventListener("blur", () => { mouse.target = 0; });
+
+    // --- ბრუნვა ---
+    let scrollAng = 0, auto = 0, smooth = 0;
+    window.addEventListener("scroll", () => { scrollAng = window.scrollY * 0.0042; }, { passive: true });
+    scrollAng = window.scrollY * 0.0042;
+
+    const ORB = 34;      // სფეროს რადიუსი
+    const FIELD = 120;   // გავლენის რადიუსი
+    const tilt = 0.2, cosT = Math.cos(tilt), sinT = Math.sin(tilt);
+
+    function frame() {
+      requestAnimationFrame(frame);
+      if (document.hidden) return;
+
+      ctx.clearRect(0, 0, W, H);
+
+      // ვარსკვლავები
+      ctx.fillStyle = "#fff";
+      for (const s of stars) { ctx.globalAlpha = s[2]; ctx.fillRect(s[0], s[1], 1, 1); }
+
+      if (!reduce) auto += 0.0022;
+      smooth += (scrollAng - smooth) * 0.07;
+      const ang = smooth + auto;
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+
+      mouse.a += (mouse.target - mouse.a) * 0.12;
+      const ma = mouse.a;
+
+      const wide = W > 900;
+      const cx = wide ? W * 0.66 : W * 0.5;
+      const cy = H * (wide ? 0.44 : 0.4);
+      const scale = Math.min(W, H) * (wide ? 0.38 : 0.3);
+      const baseAlpha = wide ? 1 : 0.55;
+
+      ctx.fillStyle = "#fff";
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        const x1 = p[0] * ca + p[2] * sa;
+        const z1 = -p[0] * sa + p[2] * ca;
+        const y2 = p[1] * cosT - z1 * sinT;
+        const z2 = p[1] * sinT + z1 * cosT;
+        const f = 3.4 / (3.4 - z2);
+        let sx = cx + x1 * scale * f;
+        let sy = cy - y2 * scale * f;
+
+        // მაუსის ეფექტი: წერტილები სფეროს გარშემო იწევა
+        if (ma > 0.01) {
+          const dx = sx - mouse.x, dy = sy - mouse.y;
+          const d = Math.sqrt(dx * dx + dy * dy);
+          if (d < FIELD) {
+            const nd = ORB + (FIELD - ORB) * Math.pow(d / FIELD, 0.85);
+            const k = (d < 0.001) ? 0 : (d + (nd - d) * ma) / d;
+            sx = mouse.x + dx * k;
+            sy = mouse.y + dy * k;
+          }
+        }
+
+        const depth = Math.max(0, Math.min(1, (z2 + 1.4) / 2.8));
+        const size = (1.1 + 1.5 * depth) * f;
+        ctx.globalAlpha = (0.18 + 0.78 * depth) * baseAlpha;
+        ctx.fillRect(sx - size / 2, sy - size / 2, size, size);
+      }
+
+      // სფერო მაუსთან
+      if (ma > 0.02) {
+        const g = ctx.createRadialGradient(mouse.x, mouse.y, ORB * 0.6, mouse.x, mouse.y, ORB * 2.4);
+        g.addColorStop(0, "rgba(47,217,160,0.35)");
+        g.addColorStop(1, "rgba(47,217,160,0)");
+        ctx.globalAlpha = ma;
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(mouse.x, mouse.y, ORB * 2.4, 0, Math.PI * 2); ctx.fill();
+
+        const body = ctx.createRadialGradient(mouse.x - ORB * 0.3, mouse.y - ORB * 0.3, 2, mouse.x, mouse.y, ORB);
+        body.addColorStop(0, "#23282a");
+        body.addColorStop(1, "#0d0f10");
+        ctx.fillStyle = body;
+        ctx.beginPath(); ctx.arc(mouse.x, mouse.y, ORB, 0, Math.PI * 2); ctx.fill();
+
+        ctx.strokeStyle = "rgba(47,217,160,0.85)";
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(mouse.x, mouse.y, ORB, 0, Math.PI * 2); ctx.stroke();
+
+        ctx.fillStyle = "rgba(170,180,176,0.65)";
+        ctx.beginPath(); ctx.arc(mouse.x - ORB * 0.32, mouse.y - ORB * 0.38, 4.5, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+    frame();
+  })();
+</script>
+</body>
+</html>
